@@ -1,6 +1,6 @@
 # TruvaLens · ASP.NET Core analiz API’si
 
-[![API build](https://github.com/alikorogluts/DeepFake-.NET-WebAPI/actions/workflows/ci.yml/badge.svg)](https://github.com/alikorogluts/DeepFake-.NET-WebAPI/actions/workflows/ci.yml)
+[![API build](https://github.com/alikorogluts/truvalens-api/actions/workflows/ci.yml/badge.svg)](https://github.com/alikorogluts/truvalens-api/actions/workflows/ci.yml)
 
 [![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet&logoColor=white)](#)
 [![RabbitMQ](https://img.shields.io/badge/RabbitMQ-Event_Driven-FF6600?logo=rabbitmq&logoColor=white)](#)
@@ -9,7 +9,7 @@
 [![Architecture](https://img.shields.io/badge/Architecture-Clean-22C55E?logo=blueprint&logoColor=white)](#)
 [![API Version](https://img.shields.io/badge/API-v1-0EA5E9)](#)
 
-TruvaLens, görsel analizini HTTP isteğinden ayırır. API yüklemeyi kabul eder ve analiz kimliğini döndürür. [Python servisi](https://github.com/alikorogluts/deepfake-python-worker) RabbitMQ üzerinden işi alır. [Sonuç dinleyicisi](Deepfake.API/Workers/RabbitMqResultListener.cs) sonucu işler ve [web istemcisi](https://github.com/alikorogluts/DeepSecure-DeepFake--Web) aynı kimlikle durumu sorgular.
+TruvaLens, görsel analizini HTTP isteğinden ayırır. API yüklemeyi kabul eder ve analiz kimliğini döndürür. [Python servisi](https://github.com/alikorogluts/truvalens-worker) RabbitMQ üzerinden işi alır. [Sonuç dinleyicisi](Deepfake.API/Workers/RabbitMqResultListener.cs) sonucu işler ve [web istemcisi](https://github.com/alikorogluts/truvalens-web) aynı kimlikle durumu sorgular.
 
 ## Yerel kurulum
 
