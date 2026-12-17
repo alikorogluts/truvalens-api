@@ -1,5 +1,7 @@
 # 🕵️‍♂️ Deepfake Detection API — Core Backend
 
+[![API build](https://github.com/alikorogluts/DeepFake-.NET-WebAPI/actions/workflows/ci.yml/badge.svg)](https://github.com/alikorogluts/DeepFake-.NET-WebAPI/actions/workflows/ci.yml)
+
 [![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet&logoColor=white)](#)
 [![RabbitMQ](https://img.shields.io/badge/RabbitMQ-Event_Driven-FF6600?logo=rabbitmq&logoColor=white)](#)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_%26_Storage-3ECF8E?logo=supabase&logoColor=white)](#)
