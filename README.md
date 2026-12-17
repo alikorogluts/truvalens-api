@@ -1,4 +1,4 @@
-# 🕵️‍♂️ Deepfake Detection API — Core Backend
+# TruvaLens · ASP.NET Core analiz API’si
 
 [![API build](https://github.com/alikorogluts/DeepFake-.NET-WebAPI/actions/workflows/ci.yml/badge.svg)](https://github.com/alikorogluts/DeepFake-.NET-WebAPI/actions/workflows/ci.yml)
 
@@ -9,11 +9,34 @@
 [![Architecture](https://img.shields.io/badge/Architecture-Clean-22C55E?logo=blueprint&logoColor=white)](#)
 [![API Version](https://img.shields.io/badge/API-v1-0EA5E9)](#)
 
-> **Dijital ortamlardaki manipüle edilmiş (Deepfake) görselleri tespit etmek için geliştirilmiş, mikroservis tabanlı, olay güdümlü (Event-Driven) ve asenkron çalışan yüksek performanslı analiz platformunun ana omurgası.**
+TruvaLens, görsel analizini HTTP isteğinden ayırır. API yüklemeyi kabul eder ve analiz kimliğini döndürür. [Python servisi](https://github.com/alikorogluts/deepfake-python-worker) RabbitMQ üzerinden işi alır. [Sonuç dinleyicisi](Deepfake.API/Workers/RabbitMqResultListener.cs) sonucu işler ve [web istemcisi](https://github.com/alikorogluts/DeepSecure-DeepFake--Web) aynı kimlikle durumu sorgular.
 
-Kullanıcı arayüzleri (**Next.js / Flutter**) ile Python tabanlı ağır Yapay Zeka analiz işçileri (**Workers**) arasında güvenli bir köprü görevi gören bu API; sistemin darboğaza girmeden ve kilitlenmeden binlerce asenkron isteği yönetebilmesini sağlar.
+## Yerel kurulum
 
----
+.NET 9 SDK ile depo kökünden derle.
+
+```sh
+dotnet build Deepfake.API/Deepfake.API.csproj -c Release
+```
+
+[Program.cs](Deepfake.API/Program.cs) ortam değişkenlerini okur. Geliştirme için ayrı kaynaklar kullan ve gizli değerleri Git dışında tut.
+
+| Ayarlar | Görevi |
+| --- | --- |
+| `DB_CONNECTION` | PostgreSQL bağlantısı. [Şema geçişlerini](Deepfake.Infrastructure/Migrations) kontrol et. |
+| `SUPABASE_URL`, `SUPABASE_KEY` | Sunucunun görsel depolama erişimi |
+| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRATION_MINUTES` | Sunucuda token üretimi ve doğrulama |
+| `JWT_CLIENT_TOKEN` | İstemcinin gönderdiği tanımlayıcı. Tarayıcıda görülebilir. |
+| `RABBITMQ_URL` | Python servisiyle paylaşılan RabbitMQ bağlantısı |
+| `ALLOWED_ORIGINS`, `PORT` | İzin verilen web adresleri ve API portu |
+
+```sh
+dotnet run --project Deepfake.API/Deepfake.API.csproj
+```
+
+Önce `GET /health` ile API'yi kontrol et. Uçtan uca deneme için worker'ı başlat, örnek bir görsel gönder ve dönen kimliği `GET /api/v1/analyses/{id}` ile sorgula. Sağlık yanıtı tek başına modelin çalıştığını göstermez.
+
+> **Model çıktısı** · SwinV2 Tiny kullanan worker, `gradcamImagePath` alanına basit bir görsel katman sağlar. Bu alan gerçek bir Grad-CAM açıklaması sunmaz.
 
 ## 📋 İçindekiler
 
@@ -39,7 +62,7 @@ Kullanıcı arayüzleri (**Next.js / Flutter**) ile Python tabanlı ağır Yapay
 |---|---|---|
 | 🧠 **Çekirdek** | .NET 9 / ASP.NET Core | Web API altyapısı |
 | 🗄️ **Veritabanı** | PostgreSQL (Supabase) | `AsNoTracking` ile optimize EF Core 9 |
-| ☁️ **Depolama** | Supabase Storage | Orijinal · Thumbnail · Grad-CAM · ELA · FFT |
+| ☁️ **Depolama** | Supabase Storage | Orijinal · Thumbnail · Görsel katman · ELA · FFT |
 | 🐇 **Mesaj Kuyruğu** | RabbitMQ | AI görevlerinin asenkron dağıtımı |
 | 🛡️ **Güvenlik** | JWT (Issuer/Audience) + Magic Numbers | Zero-Trust, byte seviyesi doğrulama |
 | 🚦 **Rate Limiting** | 3-Zincirli Chained .NET Limiter | Auth + Upload ayrımı, Spam & DDoS koruması |
@@ -79,7 +102,7 @@ Sistem, bağımlılıkların **dıştan içe** doğru aktığı **Clean Architec
                │ Consume
 ┌──────────────▼──────────────────────────────────────────────┐
 │                  PYTHON AI WORKER (WIP)                     │
-│         ResNet50 │ Grad-CAM │ ELA │ FFT Analizi             │
+│         SwinV2   │ Katman   │ ELA │ FFT Analizi             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -488,29 +511,9 @@ POST /api/v1/auth  →  [Anonymous] — Token üret (web: cookie, mobile: JSON)
 
 ## 🚧 Yol Haritası (Upcoming Tasks)
 
-```
-[PHASE 4 — Aktif]
-  Python AI Worker Mikroservisi
-  └─ RabbitMQ'dan görev tüketimi (pika)
-  └─ ResNet50 CNN sınıflandırma
-  └─ Grad-CAM ısı haritası üretimi
-  └─ ELA ve FFT anomali görselleştirme
-  └─ Sonuçları Supabase'e yaz, RabbitMQ'ya bildir (FastAPI)
-
-[PHASE 5]
-  Kullanıcı Arayüzleri (Frontend)
-  └─ Next.js Web Uygulaması
-  └─ Flutter Mobil Uygulaması
-  └─ Short Polling entegrasyonu
-
-[PHASE 6]  🧹 Storage Garbage Collector
-  └─ 7 günden eski orijinal görselleri otomatik sil
-  └─ Grad-CAM, ELA, FFT dosyalarını temizle
-  └─ Thumbnail ve JSON verisini koru
-  └─ .NET Background Service (Cron Job)
-```
-
----
+- Kuyruk, depolama ve sonuç dinleyicisini birlikte sınayan bir entegrasyon testi eklemek.
+- Eski analiz dosyaları için saklama süresini belirlemek ve silme işlemini önce deneme modunda doğrulamak.
+- Görsel katman adlarını modelin ürettiği çıktıyla uyumlu hale getirirken mevcut istemcileri desteklemek.
 
 ## ✅ Canlı Test Sonuçları & Doğrulama Raporu
 
