@@ -73,65 +73,44 @@ dotnet run --project Deepfake.API/Deepfake.API.csproj
 
 ## 🏗️ Sistem Mimarisi
 
-Sistem, bağımlılıkların **dıştan içe** doğru aktığı **Clean Architecture** standartlarında inşa edilmiştir.
+İstemciler analizi tek bir API üzerinden başlatır. API görselleri Supabase Storage’a kaydeder, görevleri RabbitMQ üzerinden Python servisine iletir ve analiz durumunu PostgreSQL’de tutar.
 
+```mermaid
+flowchart TD
+    C[Next.js ve Flutter] -->|HTTPS| A[ASP.NET Core API]
+    A -->|Görsel| S[Supabase Storage]
+    A <-->|Analiz kaydı| DB[(PostgreSQL)]
+    A -->|Görev| Q[analysis_queue]
+    Q --> W[Python analiz servisi]
+    W --> R[result_queue]
+    R --> L[.NET sonuç dinleyicisi]
+    L --> S
+    L --> DB
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                      CLIENT LAYER                           │
-│              Next.js (Web)  │  Flutter (Mobile)             │
-└─────────────────────────┬───────────────────────────────────┘
-                          │ HTTP / REST  (api/v1/...)
-┌─────────────────────────▼───────────────────────────────────┐
-│                   GATEWAY / BACKEND API                     │
-│                    .NET 9 — Bu Proje                        │
-│                                                             │
-│  ┌──────────────┐  ┌───────────────┐  ┌────────────────┐   │
-│  │  JWT Auth    │  │ 3-Chain Rate  │  │ Magic Numbers  │   │
-│  │ Iss+Aud+IP  │  │    Limiter    │  │  Zero Trust    │   │
-│  └──────────────┘  └───────────────┘  └────────────────┘   │
-│                                                             │
-│  ┌──────────────────────────────────────────────────────┐   │
-│  │       ForwardedHeaders Middleware (Railway-Safe)     │   │
-│  └──────────────────────────────────────────────────────┘   │
-└──────────────┬──────────────────────────────┬───────────────┘
-               │ Publish / Subscribe          │ Read / Write
-┌──────────────▼──────────┐     ┌─────────────▼───────────────┐
-│        RabbitMQ         │     │       Supabase              │
-│    (Message Broker)     │     │  PostgreSQL + Storage       │
-└──────────────┬──────────┘     └─────────────────────────────┘
-               │ Consume
-┌──────────────▼──────────────────────────────────────────────┐
-│                  PYTHON AI WORKER (WIP)                     │
-│         SwinV2   │ Katman   │ ELA │ FFT Analizi             │
-└─────────────────────────────────────────────────────────────┘
-```
-
----
 
 ## 🔄 Asenkron İş Akışı (Polling Mimarisi)
 
-Bu sistem ağır yapay zeka işlemleri yürüttüğü için **"Ateşle ve Unut" (Fire and Forget)** mantığıyla çalışır.
+Yükleme yanıtındaki kimlik, analiz tamamlanana kadar aynı kaydı sorgulamak için kullanılır.
 
-> ⚠️ **Frontend geliştiricilerinin bu akışa dikkat etmesi zorunludur.**
-
-```
-İstemci             Backend API             RabbitMQ         Python Worker
-   │                     │                      │                  │
-   │── POST /auth ───────►│                      │                  │
-   │◄── Cookie/Token ─────│                      │                  │
-   │                     │                      │                  │
-   │── POST /analyses ───►│                      │                  │
-   │                     │── Publish Task ──────►│                  │
-   │◄── 200 OK + ID ──────│                      │── Consume ───────►│
-   │                     │                      │                  │
-   │  ┌─ Her 3sn ─┐      │                      │  (AI Çalışıyor)  │
-   │  │GET /{id}  │      │                      │                  │
-   │──►            ──────►│                      │                  │
-   │◄── 202 Processing ───│                      │                  │
-   │  └────────────┘      │                      │                  │
-   │                     │◄─ Result ─────────────┤◄── Publish ──────│
-   │── GET /{id} ────────►│                      │                  │
-   │◄──── 200 OK ─────────│                      │                  │
+```mermaid
+sequenceDiagram
+    participant C as İstemci
+    participant A as .NET API
+    participant W as Python servisi
+    C->>A: POST /api/v1/analyses
+    A-->>W: RabbitMQ üzerinden analiz görevi
+    A-->>C: 200 ve analiz kimliği
+    loop Analiz sürerken
+        C->>A: GET /api/v1/analyses/{id}
+        A-->>C: 202 Processing
+    end
+    W-->>A: RabbitMQ üzerinden sonuç
+    C->>A: GET /api/v1/analyses/{id}
+    alt Başarılı
+        A-->>C: 200 ve analiz raporu
+    else Analiz başarısız
+        A-->>C: 500 Failed
+    end
 ```
 
 | Adım | Açıklama | UI Davranışı |
