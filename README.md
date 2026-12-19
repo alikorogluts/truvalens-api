@@ -1,4 +1,4 @@
-# TruvaLens · ASP.NET Core analiz API’si
+# TruvaLens · ASP.NET Core Analysis API
 
 [![API build](https://github.com/alikorogluts/truvalens-api/actions/workflows/ci.yml/badge.svg)](https://github.com/alikorogluts/truvalens-api/actions/workflows/ci.yml)
 
@@ -9,120 +9,122 @@
 [![Architecture](https://img.shields.io/badge/Architecture-Clean-22C55E?logo=blueprint&logoColor=white)](#)
 [![API Version](https://img.shields.io/badge/API-v1-0EA5E9)](#)
 
-TruvaLens, görsel analizini HTTP isteğinden ayırır. API yüklemeyi kabul eder ve analiz kimliğini döndürür. [Python servisi](https://github.com/alikorogluts/truvalens-worker) RabbitMQ üzerinden işi alır. [Sonuç dinleyicisi](Deepfake.API/Workers/RabbitMqResultListener.cs) sonucu işler ve [web istemcisi](https://github.com/alikorogluts/truvalens-web) aynı kimlikle durumu sorgular.
+TruvaLens decouples image analysis from the HTTP request lifecycle. The API accepts image uploads and returns an analysis identifier. The [Python worker](https://github.com/alikorogluts/truvalens-worker) receives the task through RabbitMQ. The [result listener](Deepfake.API/Workers/RabbitMqResultListener.cs) processes the outcome, while the [web client](https://github.com/alikorogluts/truvalens-web) queries the analysis status using the same identifier. This asynchronous design allows the API to remain responsive while machine-learning and forensic analysis execute in a separate service.
 
-## Yerel kurulum
+## Getting started
 
-.NET 9 SDK ile depo kökünden derle.
+Install the .NET 9 SDK and build from the repository root:
 
 ```sh
 dotnet build Deepfake.API/Deepfake.API.csproj -c Release
 ```
 
-[Program.cs](Deepfake.API/Program.cs) ortam değişkenlerini okur. Geliştirme için ayrı kaynaklar kullan ve gizli değerleri Git dışında tut.
+[Program.cs](Deepfake.API/Program.cs) reads environment variables. Use separate infrastructure resources for development and keep sensitive configuration outside Git.
 
-| Ayarlar | Görevi |
+| Settings | Purpose |
 | --- | --- |
-| `DB_CONNECTION` | PostgreSQL bağlantısı. [Şema geçişlerini](Deepfake.Infrastructure/Migrations) kontrol et. |
-| `SUPABASE_URL`, `SUPABASE_KEY` | Sunucunun görsel depolama erişimi |
-| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRATION_MINUTES` | Sunucuda token üretimi ve doğrulama |
-| `JWT_CLIENT_TOKEN` | İstemcinin gönderdiği tanımlayıcı. Tarayıcıda görülebilir. |
-| `RABBITMQ_URL` | Python servisiyle paylaşılan RabbitMQ bağlantısı |
-| `ALLOWED_ORIGINS`, `PORT` | İzin verilen web adresleri ve API portu |
+| `DB_CONNECTION` | PostgreSQL connection string. Review the [schema migrations](Deepfake.Infrastructure/Migrations). |
+| `SUPABASE_URL`, `SUPABASE_KEY` | Server-side access to image storage |
+| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRATION_MINUTES` | Server-side token generation and validation |
+| `JWT_CLIENT_TOKEN` | Identifier sent by the client; it can be visible in a browser and should not be treated as a server-side secret. |
+| `RABBITMQ_URL` | RabbitMQ connection shared with the Python worker |
+| `ALLOWED_ORIGINS`, `PORT` | Allowed web origins and API listening port |
 
 ```sh
 dotnet run --project Deepfake.API/Deepfake.API.csproj
 ```
 
-Önce `GET /health` ile API'yi kontrol et. Uçtan uca deneme için worker'ı başlat, örnek bir görsel gönder ve dönen kimliği `GET /api/v1/analyses/{id}` ile sorgula. Sağlık yanıtı tek başına modelin çalıştığını göstermez.
+First, verify that the API responds to `GET /health`. For an end-to-end test, start the worker, upload a sample image, and query the returned identifier through `GET /api/v1/analyses/{id}`. A successful health response alone does not establish that the model or the asynchronous processing pipeline is operational.
 
-> **Model çıktısı** · SwinV2 Tiny kullanan worker, `gradcamImagePath` alanına basit bir görsel katman sağlar. Bu alan gerçek bir Grad-CAM açıklaması sunmaz.
+> **Model output:** The worker uses SwinV2 Tiny and supplies a simple visualization overlay in `gradcamImagePath`. This field does not contain a genuine Grad-CAM explanation.
 
-## 📋 İçindekiler
+## Table of contents
 
-- [Teknoloji Stack'i](#-teknoloji-stacki)
-- [Sistem Mimarisi](#-sistem-mimarisi)
-- [Asenkron İş Akışı](#-asenkron-i̇ş-akışı-polling-mimarisi)
-- [API Dokümantasyonu](#-api-dokümantasyonu)
-    - [1. Yetkilendirme](#-1-yetkilendirme-auth)
-    - [2. Görsel Yükleme](#-2-görsel-yükleme-ve-analiz-başlatma)
-    - [3. Sonuç Sorgulama](#-3-analiz-sonucunu-sorgulama-polling)
-    - [4. Geçmiş Listeleme](#-4-geçmiş-analizleri-listeleme)
-- [Mimari İyileştirmeler — Phase 2](#-mimari-i̇yileştirmeler-phase-2-refactor)
-- [Güvenlik & Prodüksiyon Refaktörü — Phase 3](#-güvenlik--prodüksiyon-refaktörü-phase-3)
-- [Tamamlanan Özellikler](#-tamamlanan-kurumsal-özellikler)
-- [Yol Haritası](#-yol-haritası-upcoming-tasks)
-- [Canlı Test Sonuçları](#-canlı-test-sonuçları--doğrulama-raporu)
+- [Technology stack](#technology-stack)
+- [System architecture](#system-architecture)
+- [Asynchronous workflow](#asynchronous-workflow-polling-architecture)
+- [API documentation](#api-documentation)
+    - [1. Authentication](#1-authentication-auth)
+    - [2. Image upload](#2-image-upload-and-analysis)
+    - [3. Query analysis results](#3-query-analysis-results-polling)
+    - [4. Analysis history](#4-list-analysis-history)
+- [Architecture improvements — Phase 2](#architecture-improvements-phase-2-refactor)
+- [Security and production refactor — Phase 3](#security-and-production-refactor-phase-3)
+- [Completed features](#completed-features)
+- [Roadmap](#roadmap-upcoming-tasks)
+- [Live test results](#live-test-results-and-verification-report)
 
 ---
 
-## 🛠️ Teknoloji Stack'i
+## Technology stack
 
-| Katman | Teknoloji | Açıklama |
+| Layer | Technology | Description |
 |---|---|---|
-| 🧠 **Çekirdek** | .NET 9 / ASP.NET Core | Web API altyapısı |
-| 🗄️ **Veritabanı** | PostgreSQL (Supabase) | `AsNoTracking` ile optimize EF Core 9 |
-| ☁️ **Depolama** | Supabase Storage | Orijinal · Thumbnail · Görsel katman · ELA · FFT |
-| 🐇 **Mesaj Kuyruğu** | RabbitMQ | AI görevlerinin asenkron dağıtımı |
-| 🛡️ **Güvenlik** | JWT (Issuer/Audience) + Magic Numbers | Zero-Trust, byte seviyesi doğrulama |
-| 🚦 **Rate Limiting** | 3-Zincirli Chained .NET Limiter | Auth + Upload ayrımı, Spam & DDoS koruması |
-| 🖼️ **Görüntü İşleme** | SixLabors.ImageSharp | 150×150 Thumbnail üretimi |
-| 🔀 **Proxy Desteği** | ASP.NET ForwardedHeaders | Railway/Docker gerçek IP algılama |
+| **Core** | .NET 9 / ASP.NET Core | Web API foundation |
+| **Database** | PostgreSQL (Supabase) | EF Core 9 reads optimized with `AsNoTracking` |
+| **Storage** | Supabase Storage | Original image · Thumbnail · Visualization overlay · ELA · FFT |
+| **Message queue** | RabbitMQ | Asynchronous distribution of AI analysis tasks |
+| **Security** | JWT (Issuer/Audience) + Magic Numbers | Zero-trust approach to byte-level file validation |
+| **Rate limiting** | Three chained .NET limiters | Separate authentication and upload quotas; mitigates abusive request traffic |
+| **Image processing** | SixLabors.ImageSharp | 150×150 thumbnail generation |
+| **Proxy support** | ASP.NET ForwardedHeaders | Client IP detection behind Railway/Docker proxies |
 
 ---
 
-## 🏗️ Sistem Mimarisi
+## System architecture
 
-İstemciler analizi tek bir API üzerinden başlatır. API görselleri Supabase Storage’a kaydeder, görevleri RabbitMQ üzerinden Python servisine iletir ve analiz durumunu PostgreSQL’de tutar.
+Clients initiate analysis through a single API. The API stores images in Supabase Storage, forwards tasks to the Python worker through RabbitMQ, and maintains analysis state in PostgreSQL.
 
 ```mermaid
 flowchart TD
-    C[Next.js ve Flutter] -->|HTTPS| A[ASP.NET Core API]
-    A -->|Görsel| S[Supabase Storage]
-    A <-->|Analiz kaydı| DB[(PostgreSQL)]
-    A -->|Görev| Q[analysis_queue]
-    Q --> W[Python analiz servisi]
+    C[Next.js and Flutter] -->|HTTPS| A[ASP.NET Core API]
+    A -->|Image| S[Supabase Storage]
+    A <-->|Analysis record| DB[(PostgreSQL)]
+    A -->|Task| Q[analysis_queue]
+    Q --> W[Python analysis worker]
     W --> R[result_queue]
-    R --> L[.NET sonuç dinleyicisi]
+    R --> L[.NET result listener]
     L --> S
     L --> DB
 ```
 
-## 🔄 Asenkron İş Akışı (Polling Mimarisi)
+## Asynchronous workflow (Polling architecture)
 
-Yükleme yanıtındaki kimlik, analiz tamamlanana kadar aynı kaydı sorgulamak için kullanılır.
+The identifier returned by the upload response is used to query the same analysis record until processing is complete.
 
 ```mermaid
 sequenceDiagram
-    participant C as İstemci
+    participant C as Client
     participant A as .NET API
-    participant W as Python servisi
+    participant W as Python worker
     C->>A: POST /api/v1/analyses
-    A-->>W: RabbitMQ üzerinden analiz görevi
-    A-->>C: 200 ve analiz kimliği
-    loop Analiz sürerken
+    A-->>W: Analysis task via RabbitMQ
+    A-->>C: 200 and analysis identifier
+    loop While processing
         C->>A: GET /api/v1/analyses/{id}
         A-->>C: 202 Processing
     end
-    W-->>A: RabbitMQ üzerinden sonuç
+    W-->>A: Result via RabbitMQ
     C->>A: GET /api/v1/analyses/{id}
-    alt Başarılı
-        A-->>C: 200 ve analiz raporu
-    else Analiz başarısız
+    alt Successful
+        A-->>C: 200 and analysis report
+    else Analysis failed
         A-->>C: 500 Failed
     end
 ```
 
-| Adım | Açıklama | UI Davranışı |
+| Step | Description | UI behavior |
 |---|---|---|
-| **1. Auth** | `POST /api/v1/auth` ile token alınır | Arka planda sessizce çalışır |
-| **2. Upload** | Görsel doğrulanır, RabbitMQ'ya iletilir | `analysisId` saklanır |
-| **3. Polling** | Her 3sn'de `GET /api/v1/analyses/{id}` çağrılır | Yükleme animasyonu göster |
-| **4. Completion** | Worker sonucu ilettiğinde `200 OK` gelir | Animasyon durdurulur, sonuç çizilir |
+| **1. Auth** | Retrieve a token with `POST /api/v1/auth` | Runs silently in the background |
+| **2. Upload** | Validate the image and dispatch the task to RabbitMQ | Store `analysisId` |
+| **3. Polling** | Call `GET /api/v1/analyses/{id}` every 3 seconds | Show a loading animation |
+| **4. Completion** | Receive `200 OK` when the worker provides the result | Stop the animation and render the result |
 
 ---
 
-## 📡 API Dokümantasyonu
+## API documentation
+
+The following examples retain the original response property names, sample identifiers, and localized response messages. This keeps the examples representative of the existing API contract rather than changing application behavior during documentation translation.
 
 > **Base URL:** `https://your-api-domain.com`
 > **API Version:** `v1`
@@ -130,38 +132,38 @@ sequenceDiagram
 
 ---
 
-### 🔑 1. Yetkilendirme (Auth)
+### 1. Authentication (Auth)
 
-Auth endpoint'i iki işlevi tek adreste birleştirir. Token almak `POST`, token durumu sorgulamak `GET` ile yapılır.
+The authentication endpoint combines two operations at a single address: use `POST` to obtain a token and `GET` to check its authentication status.
 
-#### Token Durumu Kontrolü
+#### Check token status
 
 ```http
 GET /api/v1/auth
 Authorization: Bearer <JWT_TOKEN>
 ```
 
-**✅ Token Geçerli — `200 OK`**
+**Valid token — `200 OK`**
 
 ```json
 { "isAuthenticated": true }
 ```
 
-> 💡 Bu endpoint Rate Limit'e tabi **değildir.** SPA uygulamaları her açılışta bunu güvenle çağırabilir.
+> 💡 This endpoint is **not subject to the application rate limits described below.** Single-page applications can call it during initialization.
 
 ---
 
-#### Token Üretme
+#### Generate a token
 
 ```http
 POST /api/v1/auth
-X-Client-Token: <Uygulamaya-Özel-Gizli-Anahtar>
+X-Client-Token: <APPLICATION_CLIENT_TOKEN>
 X-Client-Platform: web | mobile
 ```
 
-**✅ Başarılı Yanıt (Web) — `200 OK`**
+**Successful response (Web) — `200 OK`**
 
-Web platformunda token JSON olarak **dönmez.** Tarayıcının güvenli çerez kasasına yazılır:
+For the web platform, the token is **not returned in JSON.** Instead, the server writes it to an HttpOnly secure browser cookie:
 
 ```
 set-cookie: jwt_token=eyJ...; HttpOnly; Secure; SameSite=None
@@ -174,7 +176,7 @@ set-cookie: jwt_token=eyJ...; HttpOnly; Secure; SameSite=None
 }
 ```
 
-**✅ Başarılı Yanıt (Mobile) — `200 OK`**
+**Successful response (Mobile) — `200 OK`**
 
 ```json
 {
@@ -184,24 +186,24 @@ set-cookie: jwt_token=eyJ...; HttpOnly; Secure; SameSite=None
 }
 ```
 
-> 🚦 **Rate Limit:** `POST /api/v1/auth` — Aynı IP'den **5 dakikada 3 istek** ile sınırlıdır.
+> 🚦 **Rate Limit:** `POST /api/v1/auth` — Limited to **3 requests per 5 minutes** from the same IP address.
 
 ---
 
-### 📤 2. Görsel Yükleme ve Analiz Başlatma
+### 2. Image upload and analysis
 
 ```http
 POST /api/v1/analyses
-Authorization: Bearer <JWT_TOKEN>   ← Mobil için. Web'de cookie otomatik gider.
+Authorization: Bearer <JWT_TOKEN>   ← For mobile. Web clients automatically send the cookie.
 Content-Type: multipart/form-data
 
 Body (form-data):
-  image: <dosya — Max 10MB, JPG veya PNG>
+  image: <file — Max 10MB, JPG or PNG>
 ```
 
-> 🚦 **Rate Limit:** Aynı IP'den dakikada **maksimum 5**, saatte **maksimum 20** istek.
+> 🚦 **Rate Limit:** A maximum of **5 requests per minute** and **20 requests per hour** from the same IP address.
 
-**✅ Başarılı Yanıt — `200 OK`**
+**Successful response — `200 OK`**
 
 ```json
 {
@@ -212,25 +214,25 @@ Body (form-data):
 }
 ```
 
-> 💡 **`analysisId` değerini mutlaka saklayın!** Polling ve geçmiş için gereklidir.
+> 💡 **Always retain the `analysisId` value.** It is required for polling and accessing analysis history.
 
-**❌ Olası Hatalar**
+**Possible errors**
 
-| Kod | Sebep | UI Aksiyonu |
+| Code | Reason | UI action |
 |---|---|---|
-| `400 Bad Request` | Geçersiz dosya imzası veya boyut aşımı | Hata mesajı göster |
-| `429 Too Many Requests` | Hız sınırı aşıldı (dakika veya saat) | Kalan süreyi içeren akıllı mesaj göster |
+| `400 Bad Request` | Invalid file signature or maximum size exceeded | Display an error message |
+| `429 Too Many Requests` | Rate limit exceeded (minute or hour) | Display a meaningful message with the remaining waiting time |
 
 ---
 
-### 🔄 3. Analiz Sonucunu Sorgulama (Polling)
+### 3. Query analysis results (Polling)
 
 ```http
 GET /api/v1/analyses/{analysisId:guid}
 Authorization: Bearer <JWT_TOKEN>
 ```
 
-**⏳ İşlem Devam Ediyor — `202 Accepted`** *(UI'da animasyon göster)*
+**Processing — `202 Accepted`** *(Display a loading animation in the UI)*
 
 ```json
 {
@@ -240,7 +242,7 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-**✅ İşlem Tamamlandı — `200 OK`** *(Animasyonu durdur, sonucu çiz)*
+**Completed — `200 OK`** *(Stop the animation and render the result)*
 
 ```json
 {
@@ -270,25 +272,25 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-**❌ Olası Hatalar**
+**Possible errors**
 
-| Kod | Sebep |
+| Code | Reason |
 |---|---|
-| `404 Not Found` | Geçersiz `analysisId` |
-| `500 Internal Server Error` | `status: "Failed"` — AI worker hatası veya timeout |
+| `404 Not Found` | Invalid `analysisId` |
+| `500 Internal Server Error` | `status: "Failed"` — AI worker error or timeout |
 
 ---
 
-### 📜 4. Geçmiş Analizleri Listeleme
+### 4. List analysis history
 
-Rate Limit'e tabi **değildir.**
+This endpoint is **not subject to the application upload rate limits.**
 
 ```http
 GET /api/v1/analyses?page=1&pageSize=10
 Authorization: Bearer <JWT_TOKEN>
 ```
 
-**✅ Başarılı Yanıt — `200 OK`**
+**Successful response — `200 OK`**
 
 ```json
 {
@@ -308,22 +310,22 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-> 💡 `thumbnailPath` — 150×150 piksel optimize görseldir. Orijinal boyutlu görsel yerine bunu kullanın.
+> 💡 `thumbnailPath` — An optimized 150×150 pixel image. Use this instead of the full-sized original image.
 
-**Sayfalama:**
+**Pagination:**
 
 ```
-?page=1&pageSize=10  →  İlk 10 kayıt
-?page=2&pageSize=10  →  Sonraki 10 kayıt
+?page=1&pageSize=10  →  First 10 records
+?page=2&pageSize=10  →  Next 10 records
 ```
 
 ---
 
-## ⚙️ Mimari İyileştirmeler (Phase 2 Refactor)
+## Architecture improvements (Phase 2 refactor)
 
-Projenin ikinci fazında `Program.cs` "ayar çöplüğü" olmaktan çıkarılmış, kurumsal **Extension Pattern** benimsenmiştir.
+In the second phase, configuration responsibilities were moved out of an overloaded `Program.cs` into dedicated extensions, adopting the **Extension Pattern** to improve readability, separation of responsibilities, and maintenance.
 
-### 📁 Dosya Yapısı
+### File structure
 
 ```
 Deepfake.API/
@@ -331,29 +333,29 @@ Deepfake.API/
 │   ├── AuthController.cs          ← GET /api/v1/auth + POST /api/v1/auth
 │   └── AnalysesController.cs      ← RESTful /api/v1/analyses
 ├── Extensions/
-│   ├── RateLimiterExtensions.cs   ← 3-zincirli Rate Limiter buraya taşındı
-│   └── JwtExtensions.cs           ← JWT ayarları buraya taşındı
+│   ├── RateLimiterExtensions.cs   ← Three chained rate limiters moved here
+│   └── JwtExtensions.cs           ← JWT configuration moved here
 ├── Middlewares/
-│   └── IpValidationMiddleware.cs  ← X-Forwarded-For desteği eklendi
-└── Program.cs                     ← Sade yol haritası
+│   └── IpValidationMiddleware.cs  ← X-Forwarded-For support added
+└── Program.cs                     ← Concise application composition root
 ```
 
 ---
 
-### `Program.cs` — Final Görünüm
+### `Program.cs` — Final structure
 
 ```csharp
 using Deepfake.API.Extensions;
 using Microsoft.AspNetCore.HttpOverrides;
 
-// ForwardedHeaders — Railway/Docker proxy desteği için EN ÜSTTE
+// ForwardedHeaders — configure first for Railway/Docker proxy support
 builder.Services.Configure<ForwardedHeadersOptions>(options => {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.KnownNetworks.Clear();
     options.KnownProxies.Clear();
 });
 
-// Extension'lar üzerinden temiz servis kaydı
+// Register services cleanly through extensions
 var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? throw new Exception("JWT_SECRET missing");
 builder.Services.AddCustomJwtAuth(jwtSecret);
 builder.Services.AddCustomRateLimiter();
@@ -361,13 +363,13 @@ builder.Services.AddHealthChecks();
 
 // ...
 
-// Middleware sıralaması — sıra kritik!
-app.UseForwardedHeaders();   // 1. Gerçek IP'yi al
+// Middleware order is critical!
+app.UseForwardedHeaders();   // 1. Resolve the client IP
 app.UseCors("AllowAll");     // 2. CORS
-app.UseRateLimiter();        // 3. Hız kontrolü (auth'tan önce, performanslı)
-app.UseAuthentication();     // 4. Kim olduğunu doğrula
-app.UseAuthorization();      // 5. Ne yapabileceğini doğrula
-app.UseMiddleware<IpValidationMiddleware>(); // 6. Token-IP uyumu
+app.UseRateLimiter();        // 3. Rate limiting before authentication
+app.UseAuthentication();     // 4. Authenticate the caller
+app.UseAuthorization();      // 5. Authorize the request
+app.UseMiddleware<IpValidationMiddleware>(); // 6. Verify token-IP consistency
 
 app.MapControllers();
 app.MapHealthChecks("/health");
@@ -378,199 +380,203 @@ app.Run($"http://0.0.0.0:{port}");
 
 ---
 
-### Route Değişikliği Tablosu
+### Route migration table
 
-| Eski Route | Yeni Route | Metod | Açıklama |
+| Previous route | Current route | Method | Description |
 |---|---|---|---|
-| `/api/Token` | `/api/v1/auth` | `POST` | Token üretme |
-| — | `/api/v1/auth` | `GET` | Token durum kontrolü |
-| `/api/Analysis/upload` | `/api/v1/analyses` | `POST` | Analiz başlatma |
-| `/api/Analysis/result/{id}` | `/api/v1/analyses/{id:guid}` | `GET` | Sonuç sorgulama |
-| `/api/Analysis/history` | `/api/v1/analyses` | `GET` | Geçmiş listeleme |
+| `/api/Token` | `/api/v1/auth` | `POST` | Generate a token |
+| — | `/api/v1/auth` | `GET` | Check token status |
+| `/api/Analysis/upload` | `/api/v1/analyses` | `POST` | Start analysis |
+| `/api/Analysis/result/{id}` | `/api/v1/analyses/{id:guid}` | `GET` | Query results |
+| `/api/Analysis/history` | `/api/v1/analyses` | `GET` | List history |
 
 ---
 
-## 🔐 Güvenlik & Prodüksiyon Refaktörü (Phase 3)
+## Security and production refactor (Phase 3)
 
-### 1. Gelişmiş JWT Güvenliği (`JwtExtensions.cs`)
+### 1. Enhanced JWT validation (`JwtExtensions.cs`)
 
-JWT doğrulaması güçlendirildi. Token artık yalnızca imza ile değil, **kim tarafından** ve **kimin için** üretildiğiyle de doğrulanır.
+JWT validation was strengthened. In addition to signature validation, tokens are validated against their intended issuer and audience.
 
 ```csharp
 options.TokenValidationParameters = new TokenValidationParameters {
-    ValidateIssuer   = true,        // ✅ Issuer doğrulaması AKTİF
-    ValidateAudience = true,        // ✅ Audience doğrulaması AKTİF
+    ValidateIssuer   = true,        // Issuer validation enabled
+    ValidateAudience = true,        // Audience validation enabled
     ValidateLifetime = true,
     ValidateIssuerSigningKey = true,
     ValidIssuer    = issuer,
     ValidAudience  = audience,
     IssuerSigningKey = new SymmetricSecurityKey(...),
-    ClockSkew = TimeSpan.FromSeconds(30)  // ✅ 5 dk → 30 sn (anında kesme)
+    ClockSkew = TimeSpan.FromSeconds(30)  // Reduced from 5 minutes to 30 seconds
 };
 ```
 
-| Parametre | Eski Değer | Yeni Değer | Etki |
+| Parameter | Previous value | Current value | Effect |
 |---|---|---|---|
-| `ValidateIssuer` | `false` | `true` | Cross-site token kullanımı engellendi |
-| `ValidateAudience` | `false` | `true` | Yanlış servise giden token reddedilir |
-| `ClockSkew` | `5 dakika` | `30 saniye` | Süresi dolan token neredeyse anında reddedilir |
+| `ValidateIssuer` | `false` | `true` | Rejects tokens with an unexpected issuer |
+| `ValidateAudience` | `false` | `true` | Rejects tokens intended for a different audience |
+| `ClockSkew` |  `5 minutes` |  `30 seconds` | Expired tokens are rejected much closer to their expiration time |
 
 ---
 
-### 2. 3-Zincirli Rate Limiter (`RateLimiterExtensions.cs`)
+### 2. Three chained rate limiters (`RateLimiterExtensions.cs`)
 
-Tüm endpoint'lere tek kural uygulamak yerine her kaynak türüne özel, **akıllı bir kademeli sınırlandırma** kuruldu.
+Instead of applying the same rule to every endpoint, a layered rate-limiting configuration assigns different quotas to different resource types.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                   RATE LIMITER ZİNCİRİ                      │
+│                   RATE LIMITER CHAIN                        │
 ├──────────────────┬──────────────────┬───────────────────────┤
-│  ZİNCİR 1        │  ZİNCİR 2        │  ZİNCİR 3             │
-│  Auth Koruma     │  Upload/Dakika   │  Upload/Saat          │
+│  CHAIN 1         │  CHAIN 2         │  CHAIN 3              │
+│  Auth guard      │  Upload/minute   │  Upload/hour          │
 ├──────────────────┼──────────────────┼───────────────────────┤
 │ GET /auth → ∞   │ POST /analyses   │ POST /analyses        │
-│ POST /auth →    │ IP başına        │ IP başına             │
-│ 3 istek / 5 dk  │ 5 istek / 1 dk  │ 20 istek / 1 saat     │
+│ POST /auth →    │ Per IP           │ Per IP                │
+│ 3 req / 5 min   │ 5 req / 1 min   │ 20 req / 1 hour       │
 └──────────────────┴──────────────────┴───────────────────────┘
 ```
 
-**Akıllı Hata Mesajı:** Reddedilen isteklerde `RetryAfter` süresi okunarak kullanıcıya hangi sınıra takıldığı ve ne zaman deneyebileceği anında bildirilir:
+**Actionable error messages:** When a request is rejected, the `RetryAfter` duration identifies the exceeded quota and tells the user when to retry. The original localized response messages are shown below:
 
 ```json
-// Dakika sınırına takıldıysa:
+// When the per-minute quota is exceeded:
 { "message": "Dakikalık yükleme sınırınızı (5 resim) aştınız. Lütfen 45 saniye sonra tekrar deneyin." }
 
-// Saat sınırına takıldıysa:
+// When the per-hour quota is exceeded:
 { "message": "Saatlik yükleme sınırınızı (20 resim) aştınız. Lütfen 38 dakika sonra tekrar deneyin." }
 ```
 
 ---
 
-### 3. Proxy-Aware IP Algılama (`IpValidationMiddleware.cs`)
+### 3. Proxy-aware IP detection (`IpValidationMiddleware.cs`)
 
-Railway, Docker ve benzeri ortamlarda `context.Connection.RemoteIpAddress` her zaman proxy'nin IP'sini döndürür. `UseForwardedHeaders` entegrasyonu sayesinde middleware artık `X-Forwarded-For` başlığından **gerçek kullanıcı IP'sini** okur.
-
-```
-Önceki durum: Tüm istekler → Railway Proxy IP (10.x.x.x)
-Yeni durum:   Tüm istekler → Gerçek kullanıcı IP (85.x.x.x)
-```
-
-Bu değişiklik olmadan Railway'de:
-- Rate Limiter tüm kullanıcıları aynı IP'den görür → herkes aynı kotayı paylaşır
-- IP doğrulama her isteği reddeder → `403 Forbidden` döngüsü
-
----
-
-### 4. `AuthController.cs` — Tek Adres, İki Görev
-
-`TokenController` kaldırılarak yerine tam RESTful uyumlu `AuthController` yazıldı.
+In environments such as Railway or Docker behind a reverse proxy, `context.Connection.RemoteIpAddress` can represent the proxy rather than the originating client. With `UseForwardedHeaders` integrated, the middleware resolves the forwarded client address from `X-Forwarded-For`.
 
 ```
-GET  /api/v1/auth  →  [Authorize] — Token geçerli mi? { isAuthenticated: true }
-POST /api/v1/auth  →  [Anonymous] — Token üret (web: cookie, mobile: JSON)
+Previous behavior: All requests → Railway Proxy IP (10.x.x.x)
+Current behavior:  All requests → Client IP (85.x.x.x)
+```
+
+Without this change behind Railway:
+- The rate limiter sees all users as the same IP address, causing them to share one quota.
+- IP validation can reject requests repeatedly, resulting in a `403 Forbidden` loop.
+
+In production, forwarded headers must only be accepted from a trusted proxy or isolated forwarding infrastructure. The historical illustrative configuration above clears the known proxy/network lists; review the deployment's trust boundary before exposing the service directly.
+
+---
+
+### 4. `AuthController.cs` — One address, two operations
+
+The original `TokenController` was replaced by `AuthController` with a resource-oriented REST API design.
+
+```
+GET  /api/v1/auth  →  [Authorize] — Is the token valid? { isAuthenticated: true }
+POST /api/v1/auth  →  [Anonymous] — Generate token (web: cookie, mobile: JSON)
 ```
 
 ---
 
-## 🏆 Tamamlanan Kurumsal Özellikler
+## Completed features
 
-- [x] **N-Tier Clean Architecture** — DTO ve Repository Pattern ile soyutlanmış katmanlı mimari
-- [x] **Event-Driven AI Entegrasyonu** — RabbitMQ üzerinden Python AI servisi ile asenkron iletişim
-- [x] **3-Zincirli Rate Limiting** — Auth ve Upload için ayrı kurallar, akıllı hata mesajı
-- [x] **Magic Numbers Güvenliği** — Byte seviyesi Zero-Trust girdi doğrulama
-- [x] **Paginated History & Nested JSON** — Optimize sayfalama ve yapılandırılmış EXIF verisi
-- [x] **Extension Pattern Refactor** — `Program.cs` sade yol haritasına dönüştürüldü
-- [x] **RESTful v1 Route Standardizasyonu** — `/api/v1/resource` formatı, saf HTTP metodları
-- [x] **Gelişmiş JWT (Issuer + Audience + ClockSkew)** — Cross-site saldırı engellemesi
-- [x] **Railway-Uyumlu ForwardedHeaders** — Proxy arkasında gerçek IP tespiti
-- [x] **AuthController (GET + POST)** — Token kontrolü ve üretimi tek RESTful adreste
-- [x] **Otomatik DB Migration** — Uygulama ayağa kalkarken şema otomatik güncellenir
-
----
-
-## 🚧 Yol Haritası (Upcoming Tasks)
-
-- Kuyruk, depolama ve sonuç dinleyicisini birlikte sınayan bir entegrasyon testi eklemek.
-- Eski analiz dosyaları için saklama süresini belirlemek ve silme işlemini önce deneme modunda doğrulamak.
-- Görsel katman adlarını modelin ürettiği çıktıyla uyumlu hale getirirken mevcut istemcileri desteklemek.
-
-## ✅ Canlı Test Sonuçları & Doğrulama Raporu
+- [x] **N-Tier Clean Architecture** — Layered architecture with DTOs and the Repository Pattern
+- [x] **Event-driven AI integration** — Asynchronous communication with the Python AI worker through RabbitMQ
+- [x] **Three chained rate limiters** — Separate authentication/upload rules with actionable error messages
+- [x] **Magic number file validation** — Byte-level input signature validation
+- [x] **Paginated History & Nested JSON** — Optimized pagination and structured EXIF data
+- [x] **Extension Pattern Refactor** — Simplified `Program.cs` as the composition root
+- [x] **RESTful v1 route standardization** — `/api/v1/resource` format with standard HTTP methods
+- [x] **Enhanced JWT (Issuer + Audience + ClockSkew)** — Enforces issuer and audience validation
+- [x] **Railway-compatible ForwardedHeaders** — Client IP resolution behind a reverse proxy
+- [x] **AuthController (GET + POST)** — Token status and generation at one RESTful address
+- [x] **Automatic database migration** — Automatically updates the database schema when the application starts
 
 ---
 
-### 🔑 1. Token Üretimi ve Platform Ayrımı
+## Roadmap (Upcoming tasks)
 
-- **Web modu** → `POST /api/v1/auth` isteğinde `HttpOnly; Secure; SameSite=None` çerezi oluşturuldu. Token JavaScript'e hiç açılmadı. ✅
-- **Mobil modu** → Aynı endpoint JSON formatında token döndürdü. ✅
-- **Durum kontrolü** → `GET /api/v1/auth` geçerli token ile `isAuthenticated: true` döndürdü. ✅
+- Add an integration test that exercises the message queue, storage, and result listener together.
+- Define retention periods for old analysis files and validate the deletion process in a dry-run mode first.
+- Align the visualization field names with the actual model output while preserving compatibility for existing clients.
+
+## Live test results and verification report
+
+The following results are the original recorded verification report, not a new deployment test performed as part of this documentation update.
 
 ---
 
-### 🛡️ 2. Magic Numbers Güvenlik Kalkanı
+### 1. Token generation and platform separation
 
-İçi `exe` dolu sahte bir `sahte.jpg` sisteme gönderildi:
+- **Web mode** → The `POST /api/v1/auth` request created an `HttpOnly; Secure; SameSite=None` cookie. The token was not exposed to JavaScript. ✅
+- **Mobile mode** → The same endpoint returned the token in JSON format. ✅
+- **Status check** → `GET /api/v1/auth` returned `isAuthenticated: true` with a valid token. ✅
 
-| Metrik | Sonuç |
+---
+
+### 2. Magic number validation
+
+A fake JPEG named `sahte.jpg`, containing executable data, was submitted to the system:
+
+| Metric | Result |
 |---|---|
-| Tespit süresi | **24ms** |
-| HTTP Yanıtı | `400 Bad Request` |
-| Kontrol türü | Byte-level Magic Numbers |
+| Detection time | **24ms** |
+| HTTP response | `400 Bad Request` |
+| Validation method | Byte-level Magic Numbers |
 
-Sistem dosya uzantısına güvenmedi; byte imzasını okuyarak tehdidi **saniyenin binde 24'ünde** etkisiz hale getirdi. ✅
+The API did not trust the file extension; it inspected the byte signature and rejected the invalid test upload in **24 milliseconds**. This test demonstrates file signature validation, not a full malware scan. ✅
 
 ---
 
-### 🚦 3. Kademeli Rate Limiter Koruması
+### 3. Layered rate limiting
 
-| Senaryo | Beklenen | Sonuç |
+| Scenario | Expected | Result |
 |---|---|---|
-| 6. upload isteği (1 dakika içinde) | `429` + dakika mesajı | ✅ |
-| 21. upload isteği (1 saat içinde) | `429` + saat mesajı | ✅ |
-| 4. auth isteği (5 dakika içinde) | `429` | ✅ |
-| `GET /api/v1/auth` (sınırsız) | `200 OK` her seferinde | ✅ |
+| 6th upload request (within 1 minute) | `429` + minute-quota message | ✅ |
+| 21st upload request (within 1 hour) | `429` + hour-quota message | ✅ |
+| 4th authentication request (within 5 minutes) | `429` | ✅ |
+| `GET /api/v1/auth` (unlimited by this limiter) | `200 OK` each time | ✅ |
 
 ---
 
-### 📜 4. Rate Limit'ten Etkilenmeyen History
+### 4. History unaffected by upload rate limits
 
-Upload limiti doluyken `GET /api/v1/analyses?page=1` isteği atıldı:
+After exhausting the upload quota, the test sent a `GET /api/v1/analyses?page=1` request:
 
 ```
 HTTP 200 OK ✅
 ```
 
-Upload yapamayan kullanıcı geçmişini sorunsuz görüntüleyebildi. ✅
+A user who could not upload another image was still able to view their analysis history successfully. ✅
 
 ---
 
-### 🎯 Backend Tamamlanma Özeti
+### Backend completion summary
 
-| Bileşen | Durum |
+| Component | Status |
 |---|---|
-| Veritabanı Bağlantısı (PostgreSQL) | ✅ Tamamlandı |
-| JWT — Issuer + Audience + ClockSkew | ✅ Tamamlandı |
-| Magic Numbers Dosya Doğrulama | ✅ Tamamlandı |
-| 3-Zincirli Chained Rate Limiter | ✅ Tamamlandı |
-| RabbitMQ Mesaj Kuyruğu | ✅ Tamamlandı |
-| Asenkron Polling Mimarisi | ✅ Tamamlandı |
-| Extension Pattern Refactor | ✅ Tamamlandı |
-| RESTful v1 Route Standardizasyonu | ✅ Tamamlandı |
-| AuthController (GET + POST) | ✅ Tamamlandı |
-| ForwardedHeaders (Railway Proxy) | ✅ Tamamlandı |
-| IP Validation Middleware | ✅ Tamamlandı |
-| Otomatik DB Migration | ✅ Tamamlandı |
+| Database connection (PostgreSQL) | ✅ Completed |
+| JWT — Issuer + Audience + ClockSkew | ✅ Completed |
+| Magic number file validation | ✅ Completed |
+| Three chained rate limiters | ✅ Completed |
+| RabbitMQ message queue | ✅ Completed |
+| Asynchronous polling architecture | ✅ Completed |
+| Extension Pattern Refactor | ✅ Completed |
+| RESTful v1 route standardization | ✅ Completed |
+| AuthController (GET + POST) | ✅ Completed |
+| ForwardedHeaders (Railway Proxy) | ✅ Completed |
+| IP Validation Middleware | ✅ Completed |
+| Automatic database migration | ✅ Completed |
 
-**.NET Core Backend (Gateway) tüm fazlarıyla tamamlandı. Sıradaki adım → Python AI Worker 🐍**
+**The documented .NET backend gateway phases were completed. The next development stage at the time was the Python AI worker, now maintained in the [companion repository](https://github.com/alikorogluts/truvalens-worker).**
 
 ---
 
-## 👤 Geliştirici Notları
+## Developer notes
 
-- Tüm endpoint'ler `Authorization: Bearer <token>` veya `HttpOnly Cookie` gerektirir (`POST /api/v1/auth` hariç).
-- Upload için `multipart/form-data` kullanılmalıdır.
-- Polling için önerilen interval **3 saniye**dir; daha agresif yoklama Rate Limit'e takılabilir.
-- `thumbnailPath` — History görünümünde 150×150 px optimize görsel kullanın, orijinali değil.
-- Tüm rotalar versiyonlanmıştır: `/api/v1/...` — Eski `/api/Analysis/...` veya `/api/Token` path'leri artık geçerli değildir.
-- Railway deploy'unda `PORT`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_CLIENT_TOKEN` env değişkenlerinin tanımlı olduğundan emin olun.
+- The documented authenticated API endpoints require `Authorization: Bearer <token>` or an `HttpOnly Cookie`, except for token generation at `POST /api/v1/auth`. The health endpoint is separate.
+- Uploads must use `multipart/form-data`.
+- The recommended polling interval is **3 seconds**; more aggressive polling may be affected by rate limiting.
+- `thumbnailPath` — Use the optimized 150×150 px image in the history view rather than the original.
+- The documented API routes are versioned under `/api/v1/...`; the former `/api/Analysis/...` or `/api/Token` routes are no longer valid.
+- For Railway deployments, ensure that the `PORT`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_CLIENT_TOKEN` environment variables are defined.
 
 ---
