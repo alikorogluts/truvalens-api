@@ -11,6 +11,10 @@
 
 TruvaLens decouples image analysis from the HTTP request lifecycle. The API accepts image uploads and returns an analysis identifier. The [Python worker](https://github.com/alikorogluts/truvalens-worker) receives the task through RabbitMQ. The [result listener](Deepfake.API/Workers/RabbitMqResultListener.cs) processes the outcome, while the [web client](https://github.com/alikorogluts/truvalens-web) queries the analysis status using the same identifier. This asynchronous design allows the API to remain responsive while machine-learning and forensic analysis execute in a separate service.
 
+## Interpreting the response
+
+This graduation project studies AI-generated image detection. The API transports the worker's outputs; it does not verify that an image is authentic. The class order of the deployed checkpoint has not yet been confirmed against its training export. Treat historical scores and payload examples as diagnostic data, not production accuracy.
+
 ## Getting started
 
 Install the .NET 9 SDK and build from the repository root:
@@ -36,7 +40,7 @@ dotnet run --project Deepfake.API/Deepfake.API.csproj
 
 First, verify that the API responds to `GET /health`. For an end-to-end test, start the worker, upload a sample image, and query the returned identifier through `GET /api/v1/analyses/{id}`. A successful health response alone does not establish that the model or the asynchronous processing pipeline is operational.
 
-> **Model output:** The worker uses SwinV2 Tiny and supplies a simple visualization overlay in `gradcamImagePath`. This field does not contain a genuine Grad-CAM explanation.
+> **Model output:** The worker uses SwinV2 Tiny and supplies a simple visualization overlay in `gradcamImagePath`. The legacy field name is retained for client compatibility; the color is uniform across the image and provides no pixel-level explanation.
 
 ## Table of contents
 
